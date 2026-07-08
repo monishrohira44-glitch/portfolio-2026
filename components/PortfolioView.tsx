@@ -19,6 +19,10 @@ const MONO = { fontFamily: "var(--font-plex-mono), monospace" } as const;
 const DISPLAY = { fontFamily: "var(--font-anton), sans-serif" } as const;
 const ACCENT = "#ff4d00";
 const EXPERIENCE_ACCENT = "#2547d0";
+const FRAME_MOTION =
+  "motion-frame transition-[opacity_0.4s_ease-in-out,transform_0.4s_cubic-bezier(0.16,1,0.3,1)] will-change-[opacity,transform]";
+const SLIDE_MOTION =
+  "transition-[opacity_0.8s_ease-in-out,transform_1.2s_ease-out] will-change-[opacity,transform]";
 
 type Mode = "work" | "about" | "contact";
 type WorkView = "projects" | "experience";
@@ -97,15 +101,17 @@ function useClock() {
   return time;
 }
 
-/* Fade + rise a block whenever `trigger` changes. */
+/* Fade overlays when `trigger` changes — tuned for wheel / tab switches. */
 function Fade({
   trigger,
   children,
   className = "",
+  duration = 400,
 }: {
   trigger: string | number;
   children: React.ReactNode;
   className?: string;
+  duration?: number;
 }) {
   const [show, setShow] = useState(false);
   useEffect(() => {
@@ -115,9 +121,12 @@ function Fade({
   }, [trigger]);
   return (
     <div
-      className={`transition-all duration-700 ease-out ${
-        show ? "opacity-100 translate-y-0 blur-0" : "opacity-0 translate-y-4 blur-[2px]"
-      } ${className}`}
+      className={className}
+      style={{
+        transition: `opacity ${duration}ms ease-in-out, transform ${duration}ms cubic-bezier(0.16, 1, 0.3, 1)`,
+        opacity: show ? 1 : 0,
+        transform: show ? "translateY(0) scale(1)" : "translateY(6px) scale(0.985)",
+      }}
     >
       {children}
     </div>
@@ -164,7 +173,7 @@ function MediaCarousel({
 
   return (
     <div
-      className={`overflow-hidden transition-all duration-700 ease-out ${
+      className={`overflow-hidden ${FRAME_MOTION} ${
         entered ? "opacity-100 scale-100" : "opacity-0 scale-[0.97]"
       } ${className}`}
     >
@@ -178,7 +187,7 @@ function MediaCarousel({
           key={src}
           src={src}
           alt={`${project.title} / frame ${i + 1}`}
-          className={`absolute inset-0 h-full w-full object-cover transition-all duration-[1400ms] ease-out ${
+          className={`absolute inset-0 h-full w-full object-cover ${SLIDE_MOTION} ${
             i === slide && !videoFocus
               ? "opacity-100 scale-[1.05]"
               : "opacity-0 scale-100"
@@ -196,7 +205,7 @@ function MediaCarousel({
           playsInline
           loop
           onCanPlayThrough={() => setVideoFocus(true)}
-          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ease-out ${
+          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-400 ease-in-out ${
             videoFocus ? "opacity-100" : "opacity-0"
           }`}
         />
@@ -228,7 +237,7 @@ function PosterFill({
         className="absolute inset-0"
         style={{
           backgroundImage:
-            "linear-gradient(to right, rgba(255,255,255,0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.07) 1px, transparent 1px)",
+            "linear-gradient(to right, var(--poster-grid) 1px, transparent 1px), linear-gradient(to bottom, var(--poster-grid) 1px, transparent 1px)",
           backgroundSize: "56px 56px",
         }}
       />
@@ -236,7 +245,7 @@ function PosterFill({
         className="absolute inset-0"
         style={{
           backgroundImage:
-            "repeating-linear-gradient(0deg, transparent 0px, transparent 3px, rgba(0,0,0,0.08) 3px, rgba(0,0,0,0.08) 4px)",
+            "repeating-linear-gradient(0deg, transparent 0px, transparent 3px, var(--poster-grain) 3px, var(--poster-grain) 4px)",
         }}
       />
     </div>
@@ -249,14 +258,23 @@ function Card({
   variant = 0,
   image,
   className = "",
+  entered = true,
+  style,
 }: {
   project: Project;
   variant?: 0 | 1 | 2;
   image?: string;
   className?: string;
+  entered?: boolean;
+  style?: React.CSSProperties;
 }) {
   return (
-    <div className={`overflow-hidden shadow-2xl ${className}`}>
+    <div
+      className={`overflow-hidden shadow-2xl ${FRAME_MOTION} ${
+        entered ? "opacity-100 scale-100" : "opacity-0 scale-[0.94]"
+      } ${className}`}
+      style={style}
+    >
       <PosterFill project={project} variant={variant} />
       {image && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -276,6 +294,7 @@ export default function PortfolioView() {
   const [active, setActive] = useState(0);
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [showCase, setShowCase] = useState(false);
+  const [stageEntered, setStageEntered] = useState(true);
   const clock = useClock();
   const wheelLock = useRef(0);
 
@@ -307,6 +326,24 @@ export default function PortfolioView() {
     [list.length],
   );
 
+  // Sync theme + workspace profile onto the document root for global CSS tokens.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove("light", "dark");
+    root.classList.add(isDarkMode ? "dark" : "light");
+    root.dataset.workView = isExperienceView ? "experience" : "default";
+    root.style.setProperty("--canvas", t.canvas);
+    document.body.style.backgroundColor = t.canvas;
+    document.body.style.color = isDarkMode ? "#f4f4f5" : "#0a0a0a";
+  }, [isDarkMode, isExperienceView, t.canvas]);
+
+  // Re-run the stage motion profile on project / tab switches.
+  useEffect(() => {
+    setStageEntered(false);
+    const id = requestAnimationFrame(() => setStageEntered(true));
+    return () => cancelAnimationFrame(id);
+  }, [project.slug, workView]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (mode !== "work" || showCase) return;
@@ -333,7 +370,7 @@ export default function PortfolioView() {
     <div
       onWheel={onWheel}
       className={`relative h-screen w-screen overflow-hidden transition-colors duration-500 ease-out ${t.text}`}
-      style={{ backgroundColor: t.canvas }}
+      style={{ backgroundColor: "var(--canvas, " + t.canvas + ")" }}
     >
       {/* ================= header ================= */}
       <header
@@ -417,33 +454,37 @@ export default function PortfolioView() {
         <div className="h-full flex flex-col pt-14">
           {/* stage */}
           <div className="relative flex-1 min-h-0 flex items-center justify-center">
-            {/* left tagline — absolutely positioned, fixed max-w so it never reflows the strip */}
-            <div className="absolute left-5 md:left-8 top-[22%] z-10 text-2xl md:text-3xl tracking-tight leading-tight max-w-[11rem] md:max-w-[12rem] xl:max-w-[19rem]">
+            {/* left tagline — fades on wheel / tab switches */}
+            <Fade trigger={project.slug} duration={400} className="absolute left-5 md:left-8 top-[22%] z-10 text-2xl md:text-3xl tracking-tight leading-tight max-w-[11rem] md:max-w-[12rem] xl:max-w-[19rem]">
               <span className="font-bold">STRATEGIC THINKER.</span>
               <br />
               <span className="opacity-80">SMART STRATEGY.</span>
-            </div>
+            </Fade>
             {/* right tagline */}
-            <div className="absolute right-5 md:right-8 top-[22%] z-10 text-right text-2xl md:text-3xl tracking-tight leading-tight max-w-[11rem] md:max-w-[12rem] xl:max-w-[19rem]">
+            <Fade trigger={project.slug} duration={400} className="absolute right-5 md:right-8 top-[22%] z-10 text-right text-2xl md:text-3xl tracking-tight leading-tight max-w-[11rem] md:max-w-[12rem] xl:max-w-[19rem]">
               <span className="opacity-80">THOUGHTFUL EXECUTION.</span>
               <br />
               <span className="font-bold">BOLD PRODUCTS.</span>
-            </div>
+            </Fade>
 
             {/* card fan */}
-            <Fade trigger={project.slug} className="relative z-0">
+            <div className="relative z-0">
               <div className="relative h-[44vh] md:h-[52vh] aspect-[3/4]">
                 <Card
                   project={project}
                   variant={1}
                   image={project.media?.images[1]}
+                  entered={stageEntered}
                   className="absolute -left-[42%] top-[10%] w-[74%] h-[76%] -rotate-6 z-0"
+                  style={{ transitionDelay: stageEntered ? "60ms" : "0ms" }}
                 />
                 <Card
                   project={project}
                   variant={2}
                   image={project.media?.images[2]}
+                  entered={stageEntered}
                   className="absolute -right-[40%] top-[4%] w-[66%] h-[84%] rotate-[5deg] z-0"
+                  style={{ transitionDelay: stageEntered ? "120ms" : "0ms" }}
                 />
                 {/* upper tier presentation box — slideshow / video stack */}
                 <MediaCarousel
@@ -467,7 +508,7 @@ export default function PortfolioView() {
                   </span>
                 </button>
               </div>
-            </Fade>
+            </div>
           </div>
 
           {/* film strip */}
@@ -571,7 +612,7 @@ function FilmStrip({
       {/* names carousel */}
       <div ref={containerRef} className="overflow-hidden select-none">
         <div
-          className="flex items-baseline gap-[4.5vw] w-max py-1 md:py-2 transition-transform duration-500 ease-out"
+          className="flex items-baseline gap-[4.5vw] w-max py-1 md:py-2 transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
           style={{ transform: `translateX(${-offset}px)` }}
         >
           {list.map((p, i) => (
@@ -581,7 +622,7 @@ function FilmStrip({
                 itemRefs.current[i] = el;
               }}
               onClick={() => setActive(i)}
-              className="uppercase whitespace-nowrap cursor-pointer transition-colors duration-500 ease-out text-[7vw] md:text-[2.6vw] leading-none"
+              className="uppercase whitespace-nowrap cursor-pointer transition-colors duration-400 ease-in-out text-[7vw] md:text-[2.6vw] leading-none"
               style={{
                 ...DISPLAY,
                 color: i === active ? t.stripActive : t.stripIdle,
@@ -617,8 +658,8 @@ function CaseOverlay({
 
   return (
     <div
-      className="absolute inset-0 z-50 overflow-y-auto no-scrollbar"
-      style={{ backgroundColor: t.canvas }}
+      className="absolute inset-0 z-50 overflow-y-auto no-scrollbar transition-colors duration-500 ease-out"
+      style={{ backgroundColor: "var(--canvas, " + t.canvas + ")" }}
     >
       <div
         className="sticky top-0 z-10 flex items-center justify-between px-5 md:px-8 py-4"

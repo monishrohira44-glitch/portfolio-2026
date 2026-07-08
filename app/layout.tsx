@@ -29,7 +29,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" className="light" suppressHydrationWarning>
       <body
         className={`${anton.variable} ${archivo.variable} ${plexMono.variable}`}
         style={{ fontFamily: "var(--font-archivo), sans-serif" }}
