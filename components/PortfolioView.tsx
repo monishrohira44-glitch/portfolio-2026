@@ -521,9 +521,6 @@ export default function PortfolioView() {
           >
             <div className="flex gap-6">
               <span>©2026</span>
-              <span className="hidden md:inline opacity-60">
-                Last update: Jul 2026
-              </span>
               <a
                 href="https://www.linkedin.com/in/monishrohira/"
                 target="_blank"
